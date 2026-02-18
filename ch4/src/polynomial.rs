@@ -142,6 +142,10 @@ impl<F: Field> Mul for ExtSparsePolynomial<F> {
 
 impl<F: Field> Debug for ExtSparsePolynomial<F> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.terms.len() == 0 {
+            write!(f, "0")?;
+        }
+
         for (i, (coeff, term)) in self
             .0
             .terms
@@ -153,8 +157,13 @@ impl<F: Field> Debug for ExtSparsePolynomial<F> {
                 write!(f, " + ")?;
             };
             if term.is_constant() {
-                write!(f, "{:?}", coeff)?;
+                if *coeff != F::ZERO {
+                    write!(f, "x{:?}", coeff)?;
+                } else {
+                    write!(f, "0")?;
+                }
             } else {
+                write!(f, "d:{}|", term.degree())?;
                 write!(f, "{:?}{:?}", coeff, term)?;
             }
         }
