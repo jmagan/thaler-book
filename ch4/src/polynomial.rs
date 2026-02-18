@@ -137,8 +137,8 @@ impl<F: Field> Debug for ExtSparsePolynomial<F> {
 }
 
 mod tests {
-    use super::*;
-    use ark_bls12_381::Fq;
+    
+    
 
     #[test]
     fn test_multilinear_polynomial_multiplication() {
