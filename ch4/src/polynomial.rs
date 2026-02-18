@@ -1,5 +1,6 @@
 use std::{
     cmp::max,
+    fmt::Debug,
     ops::{Add, Deref, DerefMut, Mul, Sub},
     vec,
 };
@@ -110,5 +111,179 @@ impl<F: Field> Mul for ExtSparsePolynomial<F> {
 
     fn mul(self, rhs: Self) -> Self::Output {
         &self * &rhs
+    }
+}
+
+impl<F: Field> Debug for ExtSparsePolynomial<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (i, (coeff, term)) in self
+            .0
+            .terms
+            .iter()
+            .filter(|(c, _)| !c.is_zero())
+            .enumerate()
+        {
+            if i != 0 {
+                write!(f, " + ")?;
+            };
+            if term.is_constant() {
+                write!(f, "{:?}", coeff)?;
+            } else {
+                write!(f, "{:?}{:?}", coeff, term)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+mod tests {
+    use super::*;
+    use ark_bls12_381::Fq;
+
+    #[test]
+    fn test_multilinear_polynomial_multiplication() {
+        println!("\n=== Testing Multilinear Polynomial Multiplication ===\n");
+
+        // Create polynomial 1: f(x_0, x_1) = x_0
+        // This is represented by the term x_0 with coefficient 1
+        let poly1 = ExtSparsePolynomial(SparsePolynomial::from_coefficients_vec(
+            2,
+            vec![
+                (Fq::from(1), SparseTerm::new(vec![(0, 1)])), // 1 * x_0
+            ],
+        ));
+
+        println!("Polynomial 1: f(x_0, x_1) = x_0");
+        println!("  Terms: {:?}", poly1.0);
+
+        // Create polynomial 2: g(x_0, x_1) = x_1
+        // This is represented by the term x_1 with coefficient 1
+        let poly2 = ExtSparsePolynomial(SparsePolynomial::from_coefficients_vec(
+            2,
+            vec![
+                (Fq::from(1), SparseTerm::new(vec![(1, 1)])), // 1 * x_1
+            ],
+        ));
+
+        println!("\nPolynomial 2: g(x_0, x_1) = x_1");
+        println!("  Terms: {:?}", poly2.0);
+
+        // Multiply: h(x_0, x_1) = f * g = x_0 * x_1
+        let result = poly1 * poly2;
+
+        println!("\nResult: h(x_0, x_1) = x_0 * x_1");
+        println!("  Terms: {:?}", result.0);
+        println!("  Number of terms: {}", result.0.terms.len());
+
+        // Verify the result has the expected term
+        assert_eq!(result.0.terms.len(), 1);
+        let (coeff, term) = &result.0.terms[0];
+        println!("\n  Coefficient: {}", coeff);
+        println!("  Term debug: {:?}", term);
+
+        assert_eq!(*coeff, Fq::from(1));
+
+        println!("\n=== Test Passed! ===\n");
+    }
+
+    #[test]
+    fn test_complex_multilinear_polynomial_multiplication() {
+        println!("\n=== Testing Complex Multilinear Polynomial Multiplication ===\n");
+
+        // Create polynomial 1: f(x_0, x_1) = 2 + 3*x_0 + 5*x_1 + 7*x_0*x_1
+        let poly1 = ExtSparsePolynomial(SparsePolynomial::from_coefficients_vec(
+            2,
+            vec![
+                (Fq::from(2), SparseTerm::new(vec![])),       // 2 (constant)
+                (Fq::from(3), SparseTerm::new(vec![(0, 1)])), // 3*x_0
+                (Fq::from(5), SparseTerm::new(vec![(1, 1)])), // 5*x_1
+                (Fq::from(7), SparseTerm::new(vec![(0, 1), (1, 1)])), // 7*x_0*x_1
+            ],
+        ));
+
+        println!("Polynomial 1: f(x_0, x_1) = 2 + 3*x_0 + 5*x_1 + 7*x_0*x_1");
+        println!("  Terms: {:?}", poly1.0);
+
+        // Create polynomial 2: g(x_0, x_1) = 1 + 2*x_1
+        let poly2 = ExtSparsePolynomial(SparsePolynomial::from_coefficients_vec(
+            2,
+            vec![
+                (Fq::from(1), SparseTerm::new(vec![])),       // 1 (constant)
+                (Fq::from(2), SparseTerm::new(vec![(1, 1)])), // 2*x_1
+            ],
+        ));
+
+        println!("\nPolynomial 2: g(x_0, x_1) = 1 + 2*x_1");
+        println!("  Terms: {:?}", poly2.0);
+
+        // Multiply: h(x_0, x_1) = f * g
+        // = (2 + 3*x_0 + 5*x_1 + 7*x_0*x_1) * (1 + 2*x_1)
+        // = 2 + 4*x_1 + 3*x_0 + 6*x_0*x_1 + 5*x_1 + 10*x_1^2 + 7*x_0*x_1 + 14*x_0*x_1^2
+        // But since it's multilinear, x_1^2 = x_1, so:
+        // = 2 + 3*x_0 + (4 + 5 + 10)*x_1 + (6 + 7)*x_0*x_1 + 14*x_0*x_1^2
+        // Note: The actual multiplication might not simplify multilinear terms automatically
+        let result = poly1 * poly2;
+
+        println!("\nResult: h(x_0, x_1) = f * g");
+        println!("  Terms: {:?}", result.0);
+        println!("  Number of terms: {}", result.0.terms.len());
+
+        println!("\n  Detailed breakdown:");
+        for (i, (coeff, term)) in result.0.terms.iter().enumerate() {
+            println!(
+                "    Term {}: coefficient = {}, term = {:?}",
+                i + 1,
+                coeff,
+                term
+            );
+        }
+
+        // The SparsePolynomial automatically combines like terms
+        println!("\n  Expected terms after combining like terms:");
+        println!("    2*1 = 2                    (constant)");
+        println!("    2*2*x_1 + 5*x_1*1 = 9*x_1  (x_1 terms combined: 4 + 5)");
+        println!("    3*x_0*1 = 3*x_0            (x_0 term)");
+        println!("    5*x_1*2*x_1 = 10*x_1^2     (x_1^2, non-multilinear)");
+        println!("    3*x_0*2*x_1 + 7*x_0*x_1*1 = 13*x_0*x_1  (x_0*x_1 combined: 6 + 7)");
+        println!("    7*x_0*x_1*2*x_1 = 14*x_0*x_1^2  (x_0*x_1^2, non-multilinear)");
+
+        // Verify the combined terms
+        assert_eq!(
+            result.0.terms.len(),
+            6,
+            "Should have 6 terms after combining like terms"
+        );
+
+        // Verify specific coefficients
+        let coeffs: Vec<_> = result.0.terms.iter().map(|(c, _)| *c).collect();
+        assert!(coeffs.contains(&Fq::from(2)), "Should have constant term 2");
+        assert!(
+            coeffs.contains(&Fq::from(9)),
+            "Should have x_1 coefficient 9"
+        );
+        assert!(
+            coeffs.contains(&Fq::from(3)),
+            "Should have x_0 coefficient 3"
+        );
+        assert!(
+            coeffs.contains(&Fq::from(13)),
+            "Should have x_0*x_1 coefficient 13"
+        );
+
+        println!("\n=== Test Passed! ===\n");
+    }
+
+    #[test]
+    fn test_debug() {
+        let poly = ExtSparsePolynomial::from_coefficients_vec(
+            3,
+            vec![
+                (Fq::from(2), SparseTerm::new(vec![(0, 3), (1, 1), (2, 0)])),
+                (Fq::from(10), SparseTerm::new(vec![(2, 2)])),
+                (Fq::from(3), SparseTerm::new(vec![])),
+            ],
+        );
+
+        println!("{:?}", poly);
     }
 }
