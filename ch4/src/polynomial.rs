@@ -5,7 +5,7 @@ use std::{
     vec,
 };
 
-use ark_ff::Field;
+use ark_ff::{Field, Zero};
 use ark_poly::{
     DenseMVPolynomial,
     multivariate::{SparsePolynomial, SparseTerm, Term},
@@ -20,6 +20,32 @@ impl<F: Field> ExtSparsePolynomial<F> {
         terms: Vec<(F, SparseTerm)>,
     ) -> ExtSparsePolynomial<F> {
         ExtSparsePolynomial(SparsePolynomial::from_coefficients_vec(num_vars, terms))
+    }
+
+    pub fn partial_evaluation(&self, points: &Vec<(usize, F)>) -> ExtSparsePolynomial<F> {
+        let mut result = ExtSparsePolynomial(SparsePolynomial::zero());
+
+        for point in points {
+            for (coeff, terms) in &self.0.terms {
+                let mut new_coeff = coeff.clone();
+                let mut new_terms = vec![];
+
+                for (var, p) in terms.iter() {
+                    if point.0 == *var {
+                        new_coeff = new_coeff * point.1.pow([*p as u64])
+                    } else {
+                        new_terms.push((*var, *p));
+                    }
+                }
+                result = result
+                    + ExtSparsePolynomial::from_coefficients_vec(
+                        self.num_vars,
+                        vec![(new_coeff, SparseTerm::new(new_terms))],
+                    );
+            }
+        }
+
+        result
     }
 }
 
@@ -136,9 +162,12 @@ impl<F: Field> Debug for ExtSparsePolynomial<F> {
     }
 }
 
+#[cfg(test)]
 mod tests {
-    
-    
+    use ark_bls12_381::Fq;
+    use ark_poly::{multivariate::SparsePolynomial, multivariate::SparseTerm};
+
+    use super::*;
 
     #[test]
     fn test_multilinear_polynomial_multiplication() {

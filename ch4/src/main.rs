@@ -1,14 +1,14 @@
 #![allow(unused)]
 use core::num;
 
-use ark_bls12_381::fq::Fq;
+use ark_ff::{UniformRand, Zero};
 use ark_poly::{
     DenseMVPolynomial, DenseMultilinearExtension, MultilinearExtension, Polynomial,
     SparseMultilinearExtension,
     multivariate::{SparsePolynomial, SparseTerm, Term},
 };
 use ark_std::rand::Rng;
-use ch4::multilinear_lagrange_interpolation;
+use ch4::{fq::Fq, get_g_i_poly, multilinear_lagrange_interpolation};
 use std::fmt::Display;
 
 struct DisplayDME(DenseMultilinearExtension<Fq>);
@@ -35,7 +35,7 @@ fn main() {
 
     let mut rng = ark_std::test_rng();
 
-    const NV: usize = 2;
+    const NV: usize = 3;
 
     let evaluations = (0..(1 << NV))
         .map(|_| Fq::from(rng.gen_range(0..10)))
@@ -44,27 +44,33 @@ fn main() {
     let example_poly = DenseMultilinearExtension::from_evaluations_vec(NV, evaluations.clone());
 
     println!("Example polynomial (dense representation):");
-    println!("{}", DisplayDME(example_poly));
+    println!("{}", DisplayDME(example_poly.clone()));
 
     println!("Sum over all inputs: {}", evaluations.iter().sum::<Fq>());
 
-    println!("{:?}", evaluations.iter().enumerate().collect::<Vec<_>>());
-
-    let sparse_poly = SparseMultilinearExtension::from_evaluations(
-        NV,
-        &evaluations
-            .clone()
-            .into_iter()
-            .enumerate()
-            .collect::<Vec<_>>(),
-    );
-
+    let sparse_poly = multilinear_lagrange_interpolation(example_poly);
     println!(
         "Example polynomial (sparse representation): {:?}",
         sparse_poly
     );
 
-    println!("The first round the prover will send the univariate polynomial g1");
+    let g_1 = get_g_i_poly(sparse_poly.clone(), &vec![]);
+    println!("This is g_1 polynomial: {:?}", g_1);
+    println!(
+        "We can check that: H = g_1(0) + g_1(1) = {:?} + {:?} = {:?}",
+        g_1.partial_evaluation(&vec![(0, Fq::from(0))]),
+        g_1.partial_evaluation(&vec![(0, Fq::from(1))]),
+        g_1.partial_evaluation(&vec![(0, Fq::from(0))])
+            + g_1.partial_evaluation(&vec![(0, Fq::from(1))])
+    );
 
-    multilinear_lagrange_interpolation::<Fq>(sparse_poly.to_dense_multilinear_extension());
+    let mut rs = vec![];
+
+    for i in 2..NV + 1 {
+        let r_i = Fq::rand(&mut rng);
+        println!("The {} random is: {}", i, r_i);
+        rs.push(r_i);
+        let g_i = get_g_i_poly(sparse_poly.clone(), &rs);
+        println!("This is g_{} polynomial: {:?}", i, g_i);
+    }
 }

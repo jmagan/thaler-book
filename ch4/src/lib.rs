@@ -8,6 +8,7 @@ use ark_poly::{
 
 use crate::polynomial::ExtSparsePolynomial;
 
+pub mod fq;
 mod polynomial;
 
 pub fn multilinear_lagrange_interpolation<F: Field>(
@@ -41,6 +42,28 @@ pub fn multilinear_lagrange_interpolation<F: Field>(
     result
 }
 
+pub fn get_g_i_poly<F: Field>(poly: ExtSparsePolynomial<F>, rs: &Vec<F>) -> ExtSparsePolynomial<F> {
+    let j = rs.len();
+
+    let rs: Vec<(usize, F)> = rs.iter().cloned().enumerate().collect();
+
+    let eval = if rs.len() > 0 {
+        poly.partial_evaluation(&rs)
+    } else {
+        poly
+    };
+    let num_vars = eval.num_vars;
+    let mut result = eval;
+    for j in j + 1..num_vars {
+        let mut new_result = ExtSparsePolynomial(SparsePolynomial::zero());
+        for x_j in [0, 1] {
+            new_result = new_result + result.partial_evaluation(&vec![(j, F::from(x_j))]);
+        }
+        result = new_result
+    }
+
+    result
+}
 #[cfg(test)]
 mod tests {
     use super::*;
