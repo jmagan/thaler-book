@@ -30,59 +30,98 @@ impl Display for DisplayDME {
 }
 
 fn main() {
-    println!("Hello SumCheck!");
-    println!("Let's go step by step through a SumCheck protocol example.");
+    println!("╔══════════════════════════════════════╗");
+    println!("║       SumCheck Protocol Demo         ║");
+    println!("╚══════════════════════════════════════╝");
+    println!();
 
     let mut rng = ark_std::test_rng();
 
     const NV: usize = 3;
+
+    // Helper: evaluate a constant ExtSparsePolynomial as a scalar
+    let zero_pt = vec![Fq::zero(); NV];
 
     let evaluations = (0..(1 << NV))
         .map(|_| Fq::from(rng.gen_range(0..10)))
         .collect::<Vec<_>>();
 
     let example_poly = DenseMultilinearExtension::from_evaluations_vec(NV, evaluations.clone());
+    let h: Fq = evaluations.iter().cloned().sum();
 
-    println!("Example polynomial (dense representation):");
+    println!("━━━ Input polynomial f : {{0,1}}^{NV} → F ━━━");
     println!("{}", DisplayDME(example_poly.clone()));
-
-    println!("Sum over all inputs: {}", evaluations.iter().sum::<Fq>());
+    println!("Claimed sum  H = Σ_{{b∈{{0,1}}^{NV}}} f(b) = {h}");
+    println!();
 
     let sparse_poly = multilinear_lagrange_interpolation(example_poly);
-    println!("Example polynomial: {:?}", sparse_poly);
+    println!("Multilinear extension (sparse):");
+    println!("  f̃(x) = {:?}", sparse_poly);
+    println!();
 
+    // Sanity-check g_1 before the interactive rounds
     let g_1 = get_g_i_poly(sparse_poly.clone(), &vec![]);
-    println!("This is g_1 polynomial: {:?}", g_1);
+    let g1_0 = g_1
+        .partial_evaluation(&vec![(0, Fq::zero())])
+        .evaluate(&zero_pt);
+    let g1_1 = g_1
+        .partial_evaluation(&vec![(0, Fq::one())])
+        .evaluate(&zero_pt);
     println!(
-        "We can check that: H = g_1(0) + g_1(1) = {:?} + {:?} = {:?}",
-        g_1.partial_evaluation(&vec![(0, Fq::from(0))]),
-        g_1.partial_evaluation(&vec![(0, Fq::from(1))]),
-        g_1.partial_evaluation(&vec![(0, Fq::from(0))])
-            + g_1.partial_evaluation(&vec![(0, Fq::from(1))])
+        "Pre-check  g_1(0) + g_1(1) = {g1_0} + {g1_1} = {} (== H? {})",
+        g1_0 + g1_1,
+        if g1_0 + g1_1 == h { "✓" } else { "✗" }
     );
+    println!();
 
-    let mut rs = vec![];
+    // ── Interactive rounds ────────────────────────────────────────────────────
+    println!("━━━ Interactive rounds ━━━");
+    let mut rs: Vec<Fq> = Vec::with_capacity(NV);
+    let mut claim = h;
 
-    println!("Starting the protocol rounds");
+    for i in 1..=NV {
+        println!();
+        println!("  ┌─ Round {i}/{NV} ──────────────────────────────");
 
-    for i in 1..NV + 1 {
         let g_i = get_g_i_poly(sparse_poly.clone(), &rs);
-        println!("This is g_{} polynomial: {:?}", i, g_i);
+        println!("  │  g_{i}(z)         = {:?}", g_i);
+        println!("  │  Current claim    = {claim}");
 
-        let g_i_1 = g_i.partial_evaluation(&vec![(i - 1, Fq::zero())])
-            + g_i.partial_evaluation(&vec![(i - 1, Fq::one())]);
-
-        println!("Calculating g_{i}(0) + g_{i}(1) = {:?}", g_i_1);
+        let gi0 = g_i
+            .partial_evaluation(&vec![(i - 1, Fq::zero())])
+            .evaluate(&zero_pt);
+        let gi1 = g_i
+            .partial_evaluation(&vec![(i - 1, Fq::one())])
+            .evaluate(&zero_pt);
+        let round_sum = gi0 + gi1;
+        let check = if round_sum == claim {
+            "✓ OK"
+        } else {
+            "✗ FAIL"
+        };
+        println!("  │  g_{i}(0) + g_{i}(1) = {gi0} + {gi1} = {round_sum}  [{check}]");
 
         let r_i = Fq::rand(&mut rng);
-        println!("The {} random is: {}", i, r_i);
+        println!("  │  Verifier sends   r_{i} = {r_i}");
         rs.push(r_i);
 
-        let rs_points = rs.iter().cloned().enumerate().collect();
-        let g_i_r = g_i.partial_evaluation(&rs_points);
-        println!("This is g_{i}(r_{i}) = {:?}", g_i_r);
+        let rs_points: Vec<(usize, Fq)> = rs.iter().cloned().enumerate().collect();
+        claim = g_i.partial_evaluation(&rs_points).evaluate(&zero_pt);
+        println!("  │  New claim        g_{i}(r_1,…,r_{i}) = {claim}");
+        println!("  └────────────────────────────────────────");
     }
 
-    let g_v = sparse_poly.evaluate(&rs);
-    println!("Check if g_v(r_v) = g_{NV}(0) + g_{NV}(1) = {:?}", g_v);
+    // ── Final verifier check ──────────────────────────────────────────────────
+    println!();
+    println!("━━━ Final verifier check ━━━");
+    let direct = sparse_poly.evaluate(&rs);
+    println!("  Oracle query  f̃(r_1,…,r_{NV}) = {direct}");
+    println!("  Last claim                    = {claim}");
+    let verdict = if direct == claim {
+        "✓  ACCEPT"
+    } else {
+        "✗  REJECT"
+    };
+    println!("  Verifier decision: {verdict}");
+    println!();
 }
