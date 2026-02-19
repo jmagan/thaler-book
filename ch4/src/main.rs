@@ -37,7 +37,7 @@ fn main() {
 
     let mut rng = ark_std::test_rng();
 
-    const NV: usize = 3;
+    const NV: usize = 4;
 
     // Helper: evaluate a constant ExtSparsePolynomial as a scalar
     let zero_pt = vec![Fq::zero(); NV];
