@@ -1,7 +1,7 @@
 #![allow(unused)]
 use core::num;
 
-use ark_ff::{UniformRand, Zero};
+use ark_ff::{AdditiveGroup, Field, One, UniformRand, Zero};
 use ark_poly::{
     DenseMVPolynomial, DenseMultilinearExtension, MultilinearExtension, Polynomial,
     SparseMultilinearExtension,
@@ -9,7 +9,7 @@ use ark_poly::{
 };
 use ark_std::rand::Rng;
 use ch4::{fq::Fq, get_g_i_poly, multilinear_lagrange_interpolation};
-use std::fmt::Display;
+use std::{fmt::Display, vec};
 
 struct DisplayDME(DenseMultilinearExtension<Fq>);
 
@@ -49,10 +49,7 @@ fn main() {
     println!("Sum over all inputs: {}", evaluations.iter().sum::<Fq>());
 
     let sparse_poly = multilinear_lagrange_interpolation(example_poly);
-    println!(
-        "Example polynomial (sparse representation): {:?}",
-        sparse_poly
-    );
+    println!("Example polynomial: {:?}", sparse_poly);
 
     let g_1 = get_g_i_poly(sparse_poly.clone(), &vec![]);
     println!("This is g_1 polynomial: {:?}", g_1);
@@ -66,11 +63,26 @@ fn main() {
 
     let mut rs = vec![];
 
-    for i in 2..NV + 1 {
+    println!("Starting the protocol rounds");
+
+    for i in 1..NV + 1 {
+        let g_i = get_g_i_poly(sparse_poly.clone(), &rs);
+        println!("This is g_{} polynomial: {:?}", i, g_i);
+
+        let g_i_1 = g_i.partial_evaluation(&vec![(i - 1, Fq::zero())])
+            + g_i.partial_evaluation(&vec![(i - 1, Fq::one())]);
+
+        println!("Calculating g_{i}(0) + g_{i}(1) = {:?}", g_i_1);
+
         let r_i = Fq::rand(&mut rng);
         println!("The {} random is: {}", i, r_i);
         rs.push(r_i);
-        let g_i = get_g_i_poly(sparse_poly.clone(), &rs);
-        println!("This is g_{} polynomial: {:?}", i, g_i);
+
+        let rs_points = rs.iter().cloned().enumerate().collect();
+        let g_i_r = g_i.partial_evaluation(&rs_points);
+        println!("This is g_{i}(r_{i}) = {:?}", g_i_r);
     }
+
+    let g_v = sparse_poly.evaluate(&rs);
+    println!("Check if g_v(r_v) = g_{NV}(0) + g_{NV}(1) = {:?}", g_v);
 }

@@ -38,7 +38,6 @@ pub fn multilinear_lagrange_interpolation<F: Field>(
         result = result + eval * chi_w
     }
 
-    println!("{}", 1 << mle.num_vars());
     result
 }
 

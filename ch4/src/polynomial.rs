@@ -23,10 +23,11 @@ impl<F: Field> ExtSparsePolynomial<F> {
     }
 
     pub fn partial_evaluation(&self, points: &Vec<(usize, F)>) -> ExtSparsePolynomial<F> {
-        let mut result = ExtSparsePolynomial(SparsePolynomial::zero());
-
+        let mut result = self.clone();
         for point in points {
-            for (coeff, terms) in &self.0.terms {
+            let mut new_poly = ExtSparsePolynomial(SparsePolynomial::zero());
+
+            for (coeff, terms) in &result.0.terms {
                 let mut new_coeff = coeff.clone();
                 let mut new_terms = vec![];
 
@@ -37,12 +38,13 @@ impl<F: Field> ExtSparsePolynomial<F> {
                         new_terms.push((*var, *p));
                     }
                 }
-                result = result
+                new_poly = new_poly
                     + ExtSparsePolynomial::from_coefficients_vec(
                         self.num_vars,
                         vec![(new_coeff, SparseTerm::new(new_terms))],
                     );
             }
+            result = new_poly
         }
 
         result
@@ -158,12 +160,11 @@ impl<F: Field> Debug for ExtSparsePolynomial<F> {
             };
             if term.is_constant() {
                 if *coeff != F::ZERO {
-                    write!(f, "x{:?}", coeff)?;
+                    write!(f, "{:?}", coeff)?;
                 } else {
                     write!(f, "0")?;
                 }
             } else {
-                write!(f, "d:{}|", term.degree())?;
                 write!(f, "{:?}{:?}", coeff, term)?;
             }
         }
@@ -173,8 +174,14 @@ impl<F: Field> Debug for ExtSparsePolynomial<F> {
 
 #[cfg(test)]
 mod tests {
-    use ark_bls12_381::Fq;
-    use ark_poly::{multivariate::SparsePolynomial, multivariate::SparseTerm};
+    use crate::fq::Fq;
+    use ark_poly::{
+        DenseMultilinearExtension,
+        multivariate::{SparsePolynomial, SparseTerm},
+    };
+    use ark_std::rand::Rng;
+
+    use crate::multilinear_lagrange_interpolation;
 
     use super::*;
 
@@ -323,5 +330,27 @@ mod tests {
         );
 
         println!("{:?}", poly);
+    }
+
+    #[test]
+    fn test_partial_evaluation() {
+        let mut rng = ark_std::test_rng();
+
+        const NV: usize = 3;
+
+        let evaluations = (0..(1 << NV))
+            .map(|_| Fq::from(rng.gen_range(0..10)))
+            .collect::<Vec<_>>();
+
+        let example_poly = DenseMultilinearExtension::from_evaluations_vec(NV, evaluations.clone());
+        let sparse_poly = multilinear_lagrange_interpolation(example_poly);
+
+        println!("{:?}", sparse_poly);
+
+        let points = vec![(0, Fq::from(2)), (1, Fq::from(3))];
+        let partial_eval = sparse_poly.partial_evaluation(&points);
+
+        println!("Partial evaluation:");
+        println!("{:?}", partial_eval);
     }
 }
